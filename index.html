@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ratinho Faminto - MODO COMBO</title>
+
+<style>
+body{
+    margin:0; background:#111; display:flex; justify-content:center; align-items:center; height:100vh; overflow:hidden; font-family:'Comic Sans MS', cursive; touch-action:none;
+}
+
+#game-stage{
+    width:95vw; max-width:600px; height:65vh; max-height:400px; position:relative; border:10px solid #5d4037; overflow:hidden; cursor:none; transition: background 0.5s;
+}
+
+.fase1{ background-color:#e67e22; background-image: linear-gradient(45deg,#d35400 25%,transparent 25%), linear-gradient(-45deg,#d35400 25%,transparent 25%), linear-gradient(45deg,transparent 75%,#d35400 75%), linear-gradient(-45deg,transparent 75%,#d35400 75%); background-size:80px 80px; background-position:0 0,0 40px,40px -40px,-40px 0px; }
+.fase2{ background:#34495e; }
+.fase3{ background:#1abc9c; }
+.fase4{ background:#8e0000; }
+
+#ratinho{ position:absolute; width:40px; height:40px; font-size:35px; z-index:1000; pointer-events:none; display:flex; align-items:center; justify-content:center; transition: filter 0.3s; }
+.turbo { filter: drop-shadow(0 0 15px #00f) hue-rotate(180deg); transform: scale(1.2); }
+
+.gato{ position:absolute; width:45px; height:45px; font-size:40px; z-index:900; pointer-events:none; }
+.queijo{ position:absolute; width:40px; height:40px; font-size:30px; z-index:950; display:flex; align-items:center; justify-content:center; animation:bounce .4s infinite alternate; }
+
+@keyframes bounce{ from{transform:scale(1);} to{transform:scale(1.3);} }
+
+#hud{ position:absolute; top:0; width:100%; text-align:center; color:white; font-weight:bold; text-shadow:2px 2px #000; z-index:2000; font-size:18px; background:rgba(0,0,0,0.3); padding:5px 0; }
+#combo-ui { color: cyan; font-size: 14px; display: block; }
+
+#msg{ position:absolute; width:100%; top:45%; text-align:center; color:yellow; font-size:26px; text-shadow:3px 3px #000; z-index:2500; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<div id="game-stage" class="fase1" onclick="iniciar()">
+    <div id="hud">
+        QUEIJOS: <span id="score">0</span> | FASE: <span id="fase">1</span>
+        <div id="combo-ui">COMBO: <span id="combo-count">0</span>/3</div>
+    </div>
+    <div id="msg">CLIQUE PARA JOGAR 🧀<br><small>(Coma 3 rápido para o TURBO!)</small></div>
+    <div id="ratinho">🐭</div>
+</div>
+
+<script>
+const stage = document.getElementById('game-stage');
+const rato = document.getElementById('ratinho');
+const scoreTxt = document.getElementById('score');
+const faseTxt = document.getElementById('fase');
+const comboTxt = document.getElementById('combo-count');
+const msg = document.getElementById('msg');
+
+let score=0, fase=1, jogando=false;
+let ratoPos={x:150,y:150};
+let gatos=[], queijos=[];
+let audioCtx, musicaTimer;
+
+// Variáveis de Combo
+let comboCount = 0;
+let ultimoQueijoTime = 0;
+let turboAtivo = false;
+
+function tocarNota(f,d,v){
+    if(!audioCtx)return;
+    const o=audioCtx.createOscillator();
+    const g=audioCtx.createGain();
+    o.frequency.setValueAtTime(f, audioCtx.currentTime);
+    g.gain.setValueAtTime(v,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+d);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+d);
+}
+
+function loopMusica(){
+    if(!jogando)return;
+    const notas=[261,329,392,523];
+    let i=0;
+    musicaTimer=setInterval(()=>{
+        let tom = turboAtivo ? 2 : 1;
+        tocarNota(notas[i] * tom, 0.5, 0.03);
+        i=(i+1)%notas.length;
+    }, 700-(fase*20));
+}
+
+function iniciar(){
+    if(jogando)return;
+    jogando=true; score=0; fase=1; comboCount=0; turboAtivo=false;
+    scoreTxt.innerText=0; faseTxt.innerText=1; comboTxt.innerText=0;
+    msg.style.display='none';
+    gatos=[]; queijos=[]; stage.className='fase1';
+    rato.classList.remove('turbo');
+
+    if(!audioCtx) audioCtx = new(window.AudioContext||window.webkitAudioContext)();
+    audioCtx.resume();
+    loopMusica();
+
+    for(let i=0;i<3;i++) spawnQueijo();
+    spawnGato();
+    gameLoop();
+}
+
+stage.addEventListener('mousemove', mover);
+stage.addEventListener('touchmove', moverTouch, {passive:false});
+
+function mover(e){
+    if(!jogando)return;
+    const rect=stage.getBoundingClientRect();
+    ratoPos.x=e.clientX-rect.left-20;
+    ratoPos.y=e.clientY-rect.top-20;
+}
+
+function moverTouch(e){
+    if(!jogando)return;
+    e.preventDefault();
+    const rect=stage.getBoundingClientRect();
+    ratoPos.x=e.touches[0].clientX-rect.left-20;
+    ratoPos.y=e.touches[0].clientY-rect.top-20;
+}
+
+function spawnQueijo(){
+    const q=document.createElement('div');
+    q.className='queijo'; q.innerHTML='🧀';
+    const x = 40 + Math.random() * (stage.offsetWidth - 80);
+    const y = 80 + Math.random() * (stage.offsetHeight - 120);
+    q.style.left=x+'px'; q.style.top=y+'px';
+    stage.appendChild(q);
+    queijos.push({x,y,el:q});
+}
+
+function spawnGato(){
+    const g=document.createElement('div');
+    g.className='gato'; g.innerHTML='🐱';
+    const x = Math.random() > 0.5 ? -60 : stage.offsetWidth + 20;
+    const y = Math.random() * (stage.offsetHeight - 40);
+    stage.appendChild(g);
+    gatos.push({el:g,x,y,speed:1.2+(fase*0.3)});
+}
+
+function ativarTurbo(){
+    turboAtivo = true;
+    rato.classList.add('turbo');
+    tocarNota(523, 0.5, 0.1); tocarNota(1046, 0.5, 0.1); // Som de turbo
+    
+    setTimeout(() => {
+        turboAtivo = false;
+        rato.classList.remove('turbo');
+        comboCount = 0;
+        comboTxt.innerText = 0;
+    }, 4000); // 4 segundos de invencibilidade
+}
+
+function gameLoop(){
+    if(!jogando)return;
+
+    rato.style.left=ratoPos.x+'px';
+    rato.style.top=ratoPos.y+'px';
+
+    const agora = Date.now();
+
+    for(let i=queijos.length-1;i>=0;i--){
+        let q=queijos[i];
+        if(Math.hypot(ratoPos.x-q.x, ratoPos.y-q.y) < 40){
+            tocarNota(880,0.1,0.05);
+            q.el.remove();
+            queijos.splice(i,1);
+            score++;
+            scoreTxt.innerText=score;
+            spawnQueijo();
+
+            // Lógica de Combo
+            if(agora - ultimoQueijoTime < 2000) {
+                comboCount++;
+            } else {
+                comboCount = 1;
+            }
+            ultimoQueijoTime = agora;
+            comboTxt.innerText = comboCount > 3 ? 3 : comboCount;
+
+            if(comboCount >= 3 && !turboAtivo) ativarTurbo();
+
+            if(score%8===0){
+                fase++;
+                faseTxt.innerText=fase;
+                spawnGato();
+                if(fase==2)stage.className='fase2';
+                if(fase==3)stage.className='fase3';
+                if(fase>=4)stage.className='fase4';
+            }
+        }
+    }
+
+    gatos.forEach(g=>{
+        const ang=Math.atan2(ratoPos.y-g.y,ratoPos.x-g.x);
+        g.x+=Math.cos(ang)*g.speed;
+        g.y+=Math.sin(ang)*g.speed;
+        g.el.style.left=g.x+'px';
+        g.el.style.top=g.y+'px';
+
+        // Só morre se NÃO estiver no modo turbo
+        if(Math.hypot(ratoPos.x-g.x, ratoPos.y-g.y) < 30 && !turboAtivo) gameOver();
+    });
+
+    requestAnimationFrame(gameLoop);
+}
+
+function gameOver(){
+    jogando=false;
+    clearInterval(musicaTimer);
+    tocarNota(150,0.5,0.1);
+    msg.style.display='block';
+    msg.innerHTML=`O GATO TE PEGOU!<br>QUEIJOS: ${score}<br><small>Toque para reiniciar</small>`;
+    document.querySelectorAll('.gato').forEach(el=>el.remove());
+    document.querySelectorAll('.queijo').forEach(el=>el.remove());
+}
+</script>
+</body>
+</html>
